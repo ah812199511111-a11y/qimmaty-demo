@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>قِمّتي - منصة المعلمين</title>
+<link rel="icon" type="image/svg+xml" href="brand/icon.svg">
+  <meta name="theme-color" content="#141A23">
+<link rel="icon" href="brand/icon-64.png">
+<link rel="apple-touch-icon" href="brand/icon-192.png">
+<style>html,body{background:#0a0e14;color:#e5e9f2;margin:0;font-family:system-ui,-apple-system,Tahoma,sans-serif}.boot{padding:60px 20px;text-align:center;font-size:18px}.boot small{display:block;margin-top:10px;color:#94a3b8;font-size:14px}</style>
+<link rel="stylesheet" href="styles.css" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="styles.css"></noscript>
+<script>
+window.addEventListener('error',function(e){var a=document.getElementById('app');if(a&&!a.children.length){a.innerHTML='<div style="padding:24px;color:#fff;font-family:sans-serif;direction:ltr">Startup error: '+String(e.message||e.error).replace(/</g,'&lt;')+' ('+(e.filename||'').split('/').pop()+':'+e.lineno+')</div>';}});
+</script>
+
+</head>
+<body>
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a href="#/" class="logo" id="brand"><img src="brand/icon-64.png" alt="" class="logo-img"><b>قِمّتي</b></a>
+    <nav>
+      <a href="#/">الرئيسية</a>
+      <a href="#/student">المتعلم</a>
+      <a href="#/dashboard">لوحة المعلم</a>
+      <a href="#/parent">ولي الأمر</a>
+      <a href="#/join">انضم كمعلم</a>
+      <a href="#/how">إزاي بتشتغل</a>
+    </nav>
+  </div>
+</header>
+<main id="app" class="container"><div class="boot" id="boot">قِمّتي ... جاري التحميل<small id="bootslow"></small></div></main>
+<footer class="footer">
+  <div class="container"><span class="brand-foot">قِمّتي</span> - نسخة أولى تجريبية. كل معلم له صفحته، والطالب يشترك عن طريق معلمه.</div>
+</footer>
+<script>setTimeout(function(){var b=document.getElementById('bootslow');if(b)b.textContent='التحميل بطيء. لو فضل كده افتح الرابط في Safari أو Chrome مباشرة.';},6000);</script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="f1.js"></script>
+<script src="f2.js"></script>
+  <script src="f3.js"></script>
+  <script src="f4.js"></script>
+  <script src="f5.js"></script>
+  <script src="f6.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
