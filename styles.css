@@ -253,3 +253,5 @@ input[type=checkbox],input[type=radio]{-webkit-appearance:auto;appearance:auto;w
 .t-teacher{color:#2DD4BF;border-color:#2DD4BF88;background:linear-gradient(160deg,#1b2440,#12292a)}
 .entry-tile b{color:#f1f5ff}
 @media(max-width:600px){.entry-row{gap:8px}.entry-tile{padding:14px 4px;min-height:128px}.entry-tile b{font-size:14.5px}.entry-tile small{font-size:11px}.entry-tile svg{width:38px;height:38px}}
+
+main a:not(.btn){color:#B6F23A}table{font-size:12px}th,td{padding:8px 4px!important}.btn.sm{padding:6px 8px}

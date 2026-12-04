@@ -1,399 +1,108 @@
-const app = document.getElementById('app');
-const COMMISSION = SEED.commissionPct;
-
-function applyBrand() {
-  const b = getBrand();
-  document.title = b + ' - منصة المعلمين';
-  const el = document.getElementById('brand');
-  if (el) el.innerHTML = '<img src="brand/icon-64.png" alt="" class="logo-img"><b>' + esc(b) + '</b>';
-  document.querySelectorAll('.brand-foot').forEach(e => e.textContent = b);
+const app=document.getElementById('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ME=null;
+function msg(t,ok){return '<div class="notice" style="'+(ok?'':'border-color:#f87171')+'">'+esc(t)+'</div>'}
+async function loadMe(){ME=getSession()?await myProfile().catch(()=>null):null; renderNav()}
+function renderNav(){
+  const n=document.getElementById('nav'); if(!n) return;
+  n.innerHTML='<a href="#/">الرئيسية</a>'+(getSession()?'<a href="#/dashboard">لوحة المعلم</a><a href="#/" onclick="doOut()">خروج'+(ME?' ('+esc(ME.display_name)+')':'')+'</a>':'<a href="#/login">دخول</a><a href="#/signup">حساب جديد</a>');
 }
-
-document.addEventListener('contextmenu', e => {
-  if (e.target.closest('.player-wrap')) e.preventDefault();
-});
-
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function initials(name) { return name.replace(/^أ\/\s*/, '').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join(''); }
-function teacherById(id) { return getTeachers().find(t => t.id === id); }
-function stars(r) { return '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r)); }
-function mySub(teacherId) {
-  const phone = getStudentSession();
-  if (!phone) return null;
-  return getSubs().find(s => s.teacherId === teacherId && s.phone === phone) || null;
+function doOut(){signOut();ME=null;renderNav();route()}
+function embed(url){
+  const m=url.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
+  if(m) return '<div style="position:relative;padding-top:56.25%"><iframe src="https://www.youtube-nocookie.com/embed/'+m[1]+'" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen></iframe></div>';
+  if(/^https:\/\//.test(url)) return '<video controls style="width:100%" src="'+esc(url)+'"></video>';
+  return '<p class="muted">رابط الفيديو غير صالح</p>';
 }
-function canWatch(t, lesson) {
-  if (lesson.free) return true;
-  const s = mySub(t.id);
-  return s && s.status === 'active';
+async function route(){
+  const h=location.hash.replace(/^#\/?/,'').split('/');
+  try{
+    if(h[0]==='login') return renderAuth('login');
+    if(h[0]==='signup') return renderAuth('signup');
+    if(h[0]==='t'&&h[1]) return await renderTeacher(h[1]);
+    if(h[0]==='lesson'&&h[1]&&h[2]) return await renderLesson(h[1],h[2]);
+    if(h[0]==='dashboard') return await renderDashboard();
+    return await renderHome();
+  }catch(e){app.innerHTML=msg('حصل خطأ: '+e.message)}
 }
-function planKey(tid) { return 'ostadi_plan_' + (getStudentSession() || 'anon') + '_' + tid; }
-
-function route() {
-  applyBrand();
-  const h = location.hash || '#/';
-  const [_, page, arg] = h.split('/');
-  if (page === 'teacher') return renderTeacher(arg);
-  if (page === 'lesson') return renderLesson(arg);
-  if (page === 'exam') return renderExam(arg);
-  if (page === 'dashboard') return renderDashboard();
-  if (page === 'how') return renderHow();
-  renderHome();
+async function renderHome(){
+  app.innerHTML='<div class="boot">جاري التحميل...</div>';
+  const ts=await api('/rest/v1/teachers?published=eq.true&select=id,name,subject,stage,monthly_price,bio&order=created_at');
+  app.innerHTML='<h3 class="section-title">المعلمين</h3>'+(ts.length?'<div class="grid">'+ts.map(t=>'<a class="card" href="#/t/'+t.id+'" style="display:block;color:inherit;text-decoration:none"><h3>'+esc(t.name)+'</h3><p class="muted">'+esc(t.subject)+' - '+esc(t.stage)+'</p><p>'+esc(t.bio).slice(0,120)+'</p><b>'+esc(t.monthly_price)+' ج.م / شهر</b></a>').join('')+'</div>':'<p class="muted">لسه مفيش معلمين منشورين. تعالى قريب.</p>');
 }
-
-function renderHome(stage) {
-  applyBrand();
-  stage = stage || 'الكل';
-  const teachers = getTeachers().filter(t => stage === 'الكل' || t.stage === stage);
-  app.innerHTML = `
-    <section class="hero">
-      <h1>كل معلم له <em>منصته الخاصة</em></h1>
-      <p>${esc(getBrand())} منصة تجمع معلمي المرحلة الابتدائية والإعدادية والثانوية في كل المواد. الطالب يشترك في معلمه مباشرة، والمعلم يتابع طلابه ويحصل أرباحه.</p>
-      <div class="badges">
-        <span class="badge">فيديوهات محمية بعلامة مائية</span>
-        <span class="badge">امتحانات وتصحيح فوري</span>
-        <span class="badge">حصص لايف بمقاعد</span>
-        <span class="badge">نقاط وشارات وخطة مذاكرة</span>
-        <span class="badge">تقرير دوري لولي الأمر</span>
-      </div>
-    </section>
-    <div class="chips">
-      ${['الكل','ابتدائي','إعدادي','ثانوي'].map(s => `<button class="chip ${s===stage?'active':''}" onclick="renderHome('${s}')">${s}</button>`).join('')}
-    </div>
-    <div class="grid">
-      ${teachers.map(t => `
-        <div class="card">
-          <div class="avatar" style="background:${t.color}">${esc(initials(t.name))}</div>
-          <h3>${esc(t.name)}</h3>
-          <div class="sub">${esc(t.subject)} <span class="tag">${esc(t.stage)}</span></div>
-          <div class="stars">${stars(t.rating)} ${t.rating} <small>(${t.ratings} تقييم)</small></div>
-          <div class="muted" style="margin-top:8px">${esc(t.bio)}</div>
-          <div class="price-row">
-            <span class="price">${t.price} ج.م <small>/ شهر</small></span>
-            <a class="btn sm" href="#/teacher/${t.id}">صفحة المعلم</a>
-          </div>
-        </div>`).join('')}
-    </div>`;
+function renderAuth(mode){
+  const su=mode==='signup';
+  app.innerHTML='<h3 class="section-title">'+(su?'حساب جديد':'دخول')+'</h3><div class="card" style="max-width:420px">'+(su?'<div class="field"><label>الاسم</label><input id="a-n"></div>':'')+'<div class="field"><label>الإيميل</label><input id="a-e" type="email" dir="ltr"></div><div class="field"><label>الباسورد (6 حروف على الأقل)</label><input id="a-p" type="password" dir="ltr"></div><div id="a-m"></div><button class="btn" id="a-b">'+(su?'سجل':'ادخل')+'</button><p class="muted" style="margin-top:12px">'+(su?'عندك حساب؟ <a href="#/login">ادخل</a>':'مفيش حساب؟ <a href="#/signup">سجل</a>')+'</p><p class="muted">نسيت الباسورد؟ مفيش استرجاع بالإيميل. سجل بحساب جديد وكلم معلمك يفعل اشتراكك تاني. المعلم مش بيشوف الباسورد أبدا.</p></div>';
+  document.getElementById('a-b').onclick=async()=>{
+    const e=document.getElementById('a-e').value.trim(),p=document.getElementById('a-p').value,n=su?document.getElementById('a-n').value.trim():'';
+    const m=document.getElementById('a-m');
+    if(!e||p.length<6||(su&&!n)){m.innerHTML=msg('املأ كل البيانات والباسورد 6 حروف أو أكتر');return}
+    try{su?await signUp(e,p,n):await signIn(e,p);await loadMe();location.hash='#/'}catch(x){m.innerHTML=msg(x.message)}
+  };
 }
-
-function renderTeacher(id) {
-  applyBrand();
-  const t = teacherById(id);
-  if (!t) return renderHome();
-  const sub = mySub(t.id);
-  const active = sub && sub.status === 'active';
-  const subBtn = !getStudentSession()
-    ? `<button class="btn" onclick="openStudentLogin('${t.id}')">اشترك الآن</button>`
-    : active
-      ? `<span class="pill active">اشتراكك مفعل</span>`
-      : sub && sub.status === 'pending'
-        ? `<span class="pill pending">طلبك تحت المراجعة</span>`
-        : `<button class="btn" onclick="openSubscribe('${t.id}')">اشترك الآن - ${t.price} ج.م/شهر</button>`;
-  const plan = JSON.parse(localStorage.getItem(planKey(t.id)) || '[]');
-  app.innerHTML = `
-    <a class="back" href="#/">← كل المعلمين</a>
-    <div class="teacher-head">
-      <div class="avatar" style="background:${t.color}">${esc(initials(t.name))}</div>
-      <div class="grow">
-        <h2>${esc(t.name)}</h2>
-        <div class="sub">${esc(t.subject)} <span class="tag">${esc(t.stage)}</span> <span class="tag">${t.students} طالب</span></div>
-        <div class="stars">${stars(t.rating)} ${t.rating} <small>(${t.ratings} تقييم)</small></div>
-        <div class="muted">${esc(t.bio)}</div>
-      </div>
-      <div>${subBtn}</div>
-    </div>
-    ${active ? `
-    <div class="gam">
-      <div class="g"><div class="v">${getXP()}</div><div class="l">نقطة XP</div></div>
-      <div class="g"><div class="v">${J('ostadi_streak_'+(getStudentSession()||'anon'),5)}</div><div class="l">أيام متابعة</div></div>
-      <div class="g"><div class="v">${levelOf(getXP()).name}</div><div class="l">مستواك</div></div>
-      <div class="g"><div class="v"><button class="btn ghost sm" onclick="parentReport('${t.id}')">تقرير ولي الأمر</button></div><div class="l">آخر تقرير من 14 يوم</div></div>
-    </div>` : ''}
-    <h3 class="section-title">الدروس</h3>
-    ${t.lessons.map((l, i) => `
-      <div class="lesson">
-        <div class="num">${i + 1}</div>
-        <div class="grow">
-          <div>${esc(l.title)} ${l.free ? '<span class="tag">مجاني للتجربة</span>' : ''}</div>
-          <div class="meta">${esc(l.duration)}</div>
-        </div>
-        ${canWatch(t, l)
-          ? `<a class="btn sm" href="#/lesson/${t.id}:${l.id}">شاهد</a>`
-          : `<span class="lock">🔒</span>`}
-      </div>`).join('')}
-    ${t.exam ? `
-      <h3 class="section-title">الامتحانات وبنك الأسئلة</h3>
-      <div class="lesson">
-        <div class="num">✓</div>
-        <div class="grow">
-          <div>${esc(t.exam.title)}</div>
-          <div class="meta">${t.exam.questions.length} أسئلة - درجة النجاح ${t.exam.pass}% - أخطاءك بتتسجل في بنك الأخطاء</div>
-        </div>
-        ${active ? `<a class="btn sm green" href="#/exam/${t.id}">ابدأ الامتحان</a>` : `<span class="lock">🔒</span>`}
-      </div>` : ''}
-    ${t.live ? `
-      <h3 class="section-title">الحصة اللايف الجاية</h3>
-      <div class="lesson">
-        <div class="num">لايف</div>
-        <div class="grow">
-          <div>${esc(t.live.title)}</div>
-          <div class="meta">${esc(t.live.day)} - المقاعد المتبقية: ${t.live.seats - t.live.taken} من ${t.live.seats}</div>
-        </div>
-        ${active ? `<button class="btn sm" onclick="alert('اتحجز مقعدك في الحصة اللايف. هيوصلك تذكير قبلها.')">احجز مقعدك</button>` : `<span class="lock">🔒</span>`}
-      </div>` : ''}
-    ${active && t.plan ? `
-      <h3 class="section-title">خطة مذاكرتك هذا الأسبوع</h3>
-      ${t.plan.map((p, i) => `
-        <div class="plan-item ${plan.includes(i) ? 'done' : ''}" onclick="togglePlan('${t.id}', ${i})">
-          <div class="box">${plan.includes(i) ? '✓' : ''}</div>
-          <div>${esc(p)}</div>
-        </div>`).join('')}` : ''}
-    ${t.books && t.books.length ? `
-      <h3 class="section-title">الكتب والملازم</h3>
-      ${t.books.map(b => `
-        <div class="lesson">
-          <div class="num">كتاب</div>
-          <div class="grow"><div>${esc(b.title)}</div><div class="meta">${b.price} ج.م</div></div>
-          <button class="btn sm ghost" onclick="alert('اطلبها من معلمك أو ادفع بنفس طريقة الاشتراك واكتب اسم الكتاب في سبب التحويل.')">اطلب</button>
-        </div>`).join('')}` : ''}
-  `;
+async function renderTeacher(id){
+  app.innerHTML='<div class="boot">جاري التحميل...</div>';
+  const [t]=await api('/rest/v1/teachers?id=eq.'+encodeURIComponent(id)+'&select=*');
+  if(!t){app.innerHTML=msg('المعلم مش موجود');return}
+  const ls=await api('/rest/v1/lessons?teacher_id=eq.'+t.id+'&select=*&order=position,created_at');
+  let enr=null; if(getSession()&&ME){const r=await api('/rest/v1/enrollments?teacher_id=eq.'+t.id+'&student_id=eq.'+getSession().user.id+'&select=*');enr=r[0]||null}
+  const active=enr&&enr.status==='active';
+  app.innerHTML='<h3 class="section-title">'+esc(t.name)+'</h3><p class="muted">'+esc(t.subject)+' - '+esc(t.stage)+'</p><p>'+esc(t.bio)+'</p><p><b>الاشتراك: '+esc(t.monthly_price)+' ج.م / شهر</b></p>'
+  +(active?msg('اشتراكك مفعل',true):enr&&enr.status==='pending'?msg('طلبك مستني تفعيل المعلم',true):enr&&enr.status==='rejected'?msg('طلبك اترفض. كلم المعلم.'):(getSession()?'<button class="btn green" onclick="openSub(\''+t.id+'\')">اشترك</button>':'<a class="btn" href="#/login">ادخل الأول عشان تشترك</a>'))
+  +'<h3 class="section-title">الدروس</h3>'+(ls.length?'<table>'+ls.map(l=>'<tr><td>'+esc(l.title)+'</td><td>'+esc(l.duration)+'</td><td>'+(l.free||active?'<a class="btn sm" href="#/lesson/'+t.id+'/'+l.id+'">شاهد</a>':'مقفول')+'</td></tr>').join('')+'</table>':'<p class="muted">لسه مفيش دروس.</p>');
+  window._t=t;
 }
-
-function togglePlan(tid, i) {
-  const k = planKey(tid);
-  let plan = JSON.parse(localStorage.getItem(k) || '[]');
-  plan = plan.includes(i) ? plan.filter(x => x !== i) : [...plan, i];
-  localStorage.setItem(k, JSON.stringify(plan));
-  renderTeacher(tid);
-}
-
-function parentReport(tid) {
-  const t = teacherById(tid);
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  bg.innerHTML = `
-    <div class="modal">
-      <h3>تقرير الطالب - ${esc(t.name)}</h3>
-      <table>
-        <tr><th>البند</th><th>القيمة</th></tr>
-        <tr><td>نسبة مشاهدة الدروس</td><td>80%</td></tr>
-        <tr><td>آخر امتحان</td><td>85% (ناجح)</td></tr>
-        <tr><td>أيام المتابعة</td><td>5 أيام متتالية</td></tr>
-        <tr><td>توصية المعلم</td><td>مراجعة درس التناسب مرة أخرى</td></tr>
-      </table>
-      <p class="muted">التقرير بيتبعت تلقائيا لولي الأمر كل 14 يوم على واتساب.</p>
-      <button class="btn gray" onclick="this.closest('.modal-bg').remove()">قفل</button>
-    </div>`;
+function openSub(tid){
+  const t=window._t; const bg=document.createElement('div'); bg.className='modal-bg';
+  bg.innerHTML='<div class="modal"><h3>الاشتراك عند '+esc(t.name)+'</h3><div class="pay-box">حول '+esc(t.monthly_price)+' ج.م على فودافون كاش: <b>'+esc(t.vodafone)+'</b><br>أو إنستاباي: <b>'+esc(t.instapay)+'</b><br>وبعدين اكتب رقم التحويل.</div><div class="field"><label>اسم الطالب</label><input id="s-n"></div><div class="field"><label>رقم الموبايل</label><input id="s-p" dir="ltr"></div><div class="field"><label>رقم عملية التحويل</label><input id="s-r" dir="ltr"></div><div id="s-m"></div><button class="btn green" id="s-b">ابعت الطلب</button> <button class="btn gray" onclick="this.closest(\'.modal-bg\').remove()">إلغاء</button></div>';
   document.body.appendChild(bg);
+  document.getElementById('s-b').onclick=async()=>{
+    const n=s('s-n'),p=s('s-p'),r=s('s-r'); if(!n||!p||!r){document.getElementById('s-m').innerHTML=msg('املأ كل البيانات');return}
+    try{await api('/rest/v1/enrollments',{method:'POST',body:{teacher_id:t.id,student_id:getSession().user.id,status:'pending',student_name:n,student_phone:p,payment_ref:r}});bg.remove();renderTeacher(t.id)}catch(e){document.getElementById('s-m').innerHTML=msg(e.message)}
+  };
 }
-
-function renderLesson(arg) {
-  applyBrand();
-  const [tid, lid] = (arg || '').split(':');
-  const t = teacherById(tid);
-  const l = t && t.lessons.find(x => x.id === lid);
-  if (!l || !canWatch(t, l)) { location.hash = '#/teacher/' + tid; return; }
-  const phone = getStudentSession() || 'زائر';
-  app.innerHTML = `
-    <a class="back" href="#/teacher/${tid}">← ${esc(t.name)}</a>
-    <h3 class="section-title">${esc(l.title)}</h3>
-    <div class="player-wrap">
-      <video controls controlsList="nodownload" disablepictureinpicture src="${esc(l.video)}"></video>
-      <div class="watermark">${esc(getBrand())} - ${esc(phone)}</div>
-    </div>
-    <div class="notice">الفيديو ده محمي: ممنوع التحميل، ورقمك ظاهر عليه. المشاركة أو التسريب بتوقف اشتراكك.</div>
-  `;
+function s(id){return document.getElementById(id).value.trim()}
+async function renderLesson(tid,lid){
+  app.innerHTML='<div class="boot">جاري التحميل...</div>';
+  const [l]=await api('/rest/v1/lessons?id=eq.'+encodeURIComponent(lid)+'&select=*');
+  const v=await api('/rest/v1/lesson_videos?lesson_id=eq.'+encodeURIComponent(lid)+'&select=video_url');
+  if(!l){app.innerHTML=msg('الدرس مش موجود');return}
+  let done=false; if(getSession()){const p=await api('/rest/v1/study_progress?lesson_id=eq.'+l.id+'&user_id=eq.'+getSession().user.id+'&select=completed');done=!!(p[0]&&p[0].completed)}
+  app.innerHTML='<a href="#/t/'+tid+'">&larr; رجوع</a><h3 class="section-title">'+esc(l.title)+'</h3>'+(v[0]?embed(v[0].video_url):msg('الدرس ده مقفول. اشترك مع المعلم وانتظر التفعيل.'))
+  +(v[0]&&getSession()?'<p><button class="btn green" id="l-d">'+(done?'تم (اضغط للإلغاء)':'علّم إني خلصت الدرس')+'</button></p>':'');
+  const b=document.getElementById('l-d'); if(b) b.onclick=async()=>{
+    await api('/rest/v1/study_progress?on_conflict=user_id,lesson_id',{method:'POST',body:{user_id:getSession().user.id,lesson_id:l.id,completed:!done,updated_at:new Date().toISOString()},headers:{Prefer:'resolution=merge-duplicates'}});renderLesson(tid,lid)};
 }
-
-function renderExam(tid) {
-  applyBrand();
-  const t = teacherById(tid);
-  if (!t || !t.exam) return renderHome();
-  const sub = mySub(tid);
-  if (!sub || sub.status !== 'active') { location.hash = '#/teacher/' + tid; return; }
-  const ex = t.exam;
-  window._answers = {};
-  app.innerHTML = `
-    <a class="back" href="#/teacher/${tid}">← ${esc(t.name)}</a>
-    <h3 class="section-title">${esc(ex.title)}</h3>
-    <div id="quiz">
-      ${ex.questions.map((q, qi) => `
-        <div class="quiz-q">
-          <b>${qi + 1}. ${esc(q.q)}</b>
-          ${q.options.map((o, oi) => `<button class="opt" data-q="${qi}" data-o="${oi}" onclick="pick(${qi},${oi})">${esc(o)}</button>`).join('')}
-        </div>`).join('')}
-      <button class="btn" onclick="gradeExam('${tid}')">سلم الامتحان</button>
-    </div>
-    <div id="result"></div>
-  `;
+async function renderDashboard(){
+  if(!getSession()){location.hash='#/login';return}
+  if(!ME) await loadMe();
+  if(!ME){app.innerHTML=msg('مفيش بروفايل. سجل خروج وادخل تاني.');return}
+  if(ME.role!=='teacher'){
+    app.innerHTML='<h3 class="section-title">لوحة المعلم</h3><div class="card" style="max-width:480px">'+(ME.teacher_requested?msg('طلبك كمعلم وصل. مستني موافقة الإدارة.',true):'<p>الحساب ده حساب طالب. لو انت معلم اطلب تفعيل حساب معلم وهتتراجع قبل الموافقة.</p><button class="btn" onclick="reqTeacher()">اطلب حساب معلم</button>')+'</div>';return}
+  const uid=getSession().user.id;
+  const [t]=await api('/rest/v1/teachers?owner_id=eq.'+uid+'&select=*');
+  if(!t){
+    app.innerHTML='<h3 class="section-title">صفحتك كمعلم</h3><div class="card" style="max-width:520px">'+tform({})+'<div id="d-m"></div><button class="btn" id="d-b">أنشئ صفحتي</button></div>';
+    document.getElementById('d-b').onclick=async()=>{try{await api('/rest/v1/teachers',{method:'POST',body:Object.assign(tbody(),{owner_id:uid,published:false})});renderDashboard()}catch(e){document.getElementById('d-m').innerHTML=msg(e.message)}};return}
+  const ls=await api('/rest/v1/lessons?teacher_id=eq.'+t.id+'&select=*&order=position,created_at');
+  const en=await api('/rest/v1/enrollments?teacher_id=eq.'+t.id+'&select=*&order=created_at.desc');
+  const pend=en.filter(e=>e.status==='pending'),act=en.filter(e=>e.status==='active');
+  app.innerHTML='<h3 class="section-title">لوحة '+esc(t.name)+'</h3>'+(t.published?msg('صفحتك منشورة',true):msg('صفحتك لسه مش منشورة. الإدارة بتراجعها وتنشرها.',true))
+  +'<div class="stats"><div class="stat"><div class="num">'+act.length+'</div><div class="lbl">مشترك مفعل</div></div><div class="stat"><div class="num">'+pend.length+'</div><div class="lbl">طلبات مستنية</div></div></div>'
+  +'<h3 class="section-title">طلبات الاشتراك</h3>'+(pend.length?'<table><tr><th>الطالب</th><th>الموبايل</th><th>رقم التحويل</th><th></th></tr>'+pend.map(e=>'<tr><td>'+esc(e.student_name)+'</td><td>'+esc(e.student_phone)+'</td><td>'+esc(e.payment_ref)+'</td><td><button class="btn green sm" onclick="decide(\''+e.id+'\',\'active\')">تفعيل</button> <button class="btn red sm" onclick="decide(\''+e.id+'\',\'rejected\')">رفض</button></td></tr>').join('')+'</table>':'<p class="muted">مفيش.</p>')
+  +'<h3 class="section-title">المشتركين</h3>'+(act.length?'<table>'+act.map(e=>'<tr><td>'+esc(e.student_name)+'</td><td>'+esc(e.student_phone)+'</td></tr>').join('')+'</table>':'<p class="muted">مفيش.</p>')
+  +'<h3 class="section-title">الدروس ('+ls.length+')</h3>'+(ls.length?'<table>'+ls.map(l=>'<tr><td>'+esc(l.title)+'</td><td>'+(l.free?'مجاني':'مدفوع')+'</td></tr>').join('')+'</table>':'')
+  +'<div class="card" style="max-width:520px"><h4>أضف درس</h4><div class="field"><label>العنوان</label><input id="n-t"></div><div class="field"><label>رابط يوتيوب (غير مدرج) أو mp4</label><input id="n-v" dir="ltr"></div><div class="field"><label>المدة</label><input id="n-d"></div><label><input type="checkbox" id="n-f"> درس مجاني</label><div id="n-m"></div><br><button class="btn" id="n-b">أضف</button></div>'
+  +'<h3 class="section-title">بياناتي</h3><div class="card" style="max-width:520px">'+tform(t)+'<div id="d-m"></div><button class="btn gray" id="d-s">حفظ</button></div>';
+  document.getElementById('n-b').onclick=async()=>{
+    const ti=s('n-t'),v=s('n-v'); if(!ti||!/^https:\/\//.test(v)){document.getElementById('n-m').innerHTML=msg('اكتب عنوان ورابط يبدأ بـ https');return}
+    try{const r=await api('/rest/v1/lessons',{method:'POST',body:{teacher_id:t.id,title:ti,duration:s('n-d'),free:document.getElementById('n-f').checked,position:ls.length},headers:{Prefer:'return=representation'}});
+      await api('/rest/v1/lesson_videos',{method:'POST',body:{lesson_id:r[0].id,video_url:v}});renderDashboard()}catch(e){document.getElementById('n-m').innerHTML=msg(e.message)}};
+  document.getElementById('d-s').onclick=async()=>{try{await api('/rest/v1/teachers?id=eq.'+t.id,{method:'PATCH',body:tbody()});document.getElementById('d-m').innerHTML=msg('اتحفظ',true)}catch(e){document.getElementById('d-m').innerHTML=msg(e.message)}};
 }
-
-function pick(qi, oi) {
-  window._answers[qi] = oi;
-  document.querySelectorAll(`.opt[data-q="${qi}"]`).forEach(b => b.classList.remove('picked'));
-  document.querySelector(`.opt[data-q="${qi}"][data-o="${oi}"]`).classList.add('picked');
-}
-
-function gradeExam(tid) {
-  const t = teacherById(tid);
-  const ex = t.exam;
-  let correct = 0;
-  ex.questions.forEach((q, qi) => {
-    const picked = window._answers[qi];
-    document.querySelectorAll(`.opt[data-q="${qi}"]`).forEach(b => {
-      const oi = +b.dataset.o;
-      if (oi === q.correct) b.classList.add('correct');
-      else if (oi === picked) b.classList.add('wrong');
-    });
-    if (picked === q.correct) correct++;
-  });
-  const pct = Math.round(correct / ex.questions.length * 100);
-  const passed = pct >= ex.pass;
-  document.getElementById('result').innerHTML = `
-    <div class="result-box">
-      <div class="big" style="color:${passed ? '#34d399' : '#f87171'}">${pct}%</div>
-      <p>${correct} من ${ex.questions.length} إجابة صحيحة</p>
-      <p><b>${passed ? 'ناجح، أحسنت! +50 XP' : 'لم تصل لدرجة النجاح، أسئلتك الغلط اتسجلت في بنك الأخطاء للمراجعة'}</b></p>
-      <p class="muted">النتيجة هتظهر في تقرير ولي أمرك الدوري.</p>
-    </div>`;
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-}
-
-function openStudentLogin(tid) {
-  const phone = prompt('اكتب رقم موبايلك (اللي هتشترك بيه):');
-  if (phone && phone.trim().length >= 10) {
-    setStudentSession(phone.trim());
-    renderTeacher(tid);
-  }
-}
-
-function openSubscribe(tid) {
-  const t = teacherById(tid);
-  const phone = getStudentSession();
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  bg.innerHTML = `
-    <div class="modal">
-      <h3>الاشتراك في منصة ${esc(t.name)}</h3>
-      <div class="pay-box">
-        <b>طريقة الدفع:</b><br>
-        حول ${t.price} ج.م على فودافون كاش: <b>${esc(t.vodafone)}</b><br>
-        أو إنستاباي: <b>${esc(t.instapay)}</b><br>
-        وبعدين اكتب رقم التحويل تحت.
-      </div>
-      <div class="field"><label>اسم الطالب</label><input id="sub-name" placeholder="اسمك الثلاثي"></div>
-      <div class="field"><label>رقم الموبايل</label><input id="sub-phone" value="${esc(phone || '')}"></div>
-      <div class="field"><label>رقم عملية التحويل</label><input id="sub-ref" placeholder="مثال: TXN-12345"></div>
-      <button class="btn green" onclick="submitSub('${tid}')">ابعت طلب الاشتراك</button>
-      <button class="btn gray" style="margin-right:8px" onclick="this.closest('.modal-bg').remove()">إلغاء</button>
-      <p class="muted" style="margin-top:12px">المعلم يراجع التحويل ويفعل اشتراكك خلال ساعات.</p>
-    </div>`;
-  document.body.appendChild(bg);
-}
-
-function submitSub(tid) {
-  const name = document.getElementById('sub-name').value.trim();
-  const phone = document.getElementById('sub-phone').value.trim();
-  const ref = document.getElementById('sub-ref').value.trim();
-  if (!name || !phone || !ref) { alert('املأ كل البيانات'); return; }
-  const subs = getSubs();
-  subs.push({ id: 's' + Date.now(), teacherId: tid, studentName: name, phone, ref, status: 'pending', date: new Date().toISOString().slice(0, 10) });
-  saveSubs(subs);
-  setStudentSession(phone);
-  document.querySelector('.modal-bg').remove();
-  renderTeacher(tid);
-}
-
-function renderDashboard() {
-  applyBrand();
-  const tid = getTeacherSession();
-  if (!tid) {
-    app.innerHTML = `
-      <h3 class="section-title">دخول المعلم</h3>
-      <div class="card" style="max-width:420px">
-        <div class="field"><label>اختار حسابك (نسخة تجريبية)</label>
-          <select id="t-login">${getTeachers().map(t => `<option value="${t.id}">${esc(t.name)} - ${esc(t.subject)}</option>`).join('')}</select>
-        </div>
-        <button class="btn" onclick="setTeacherSession(document.getElementById('t-login').value); renderDashboard()">دخول</button>
-        <p class="muted" style="margin-top:10px">في النسخة النهائية الدخول هيبقى برقم الموبايل وكود.</p>
-      </div>`;
-    return;
-  }
-  const t = teacherById(tid);
-  const subs = getSubs().filter(s => s.teacherId === tid);
-  const active = subs.filter(s => s.status === 'active');
-  const pending = subs.filter(s => s.status === 'pending');
-  const gross = active.reduce((a, s) => a + (s.total || t.price), 0);
-  const fee = Math.round(gross * COMMISSION / 100);
-  app.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-      <h3 class="section-title" style="margin:26px 0 0">لوحة ${esc(t.name)}</h3>
-      <button class="btn gray sm" onclick="setTeacherSession(null); renderDashboard()">خروج</button>
-    </div>
-    <div class="stats">
-      <div class="stat"><div class="num">${active.length}</div><div class="lbl">طالب مشترك</div></div>
-      <div class="stat"><div class="num">${gross} ج.م</div><div class="lbl">إجمالي اشتراكات الشهر</div></div>
-      <div class="stat"><div class="num">${fee} ج.م</div><div class="lbl">عمولة المنصة (${COMMISSION}%)</div></div>
-      <div class="stat"><div class="num" style="color:#34d399">${gross - fee} ج.م</div><div class="lbl">صافي أرباحك</div></div>
-    </div>
-    <h3 class="section-title">طلبات اشتراك مستنية (${pending.length})</h3>
-    ${pending.length ? `<table>
-      <tr><th>الطالب</th><th>الموبايل</th><th>رقم التحويل</th><th>التاريخ</th><th></th></tr>
-      ${pending.map(s => `<tr>
-        <td>${esc(s.studentName)}</td><td>${esc(s.phone)}</td><td>${esc(s.ref)}</td><td>${esc(s.date)}</td>
-        <td>
-          <button class="btn green sm" onclick="decideSub('${s.id}','active')">تفعيل</button>
-          <button class="btn red sm" onclick="decideSub('${s.id}','rejected')">رفض</button>
-        </td>
-      </tr>`).join('')}
-    </table>` : '<p class="muted">مفيش طلبات مستنية.</p>'}
-    <h3 class="section-title">الطلاب المشتركين</h3>
-    ${active.length ? `<table>
-      <tr><th>الطالب</th><th>الموبايل</th><th>الحالة</th></tr>
-      ${active.map(s => `<tr><td>${esc(s.studentName)}</td><td>${esc(s.phone)}</td><td><span class="pill active">مفعل</span></td></tr>`).join('')}
-    </table>` : '<p class="muted">لسه مفيش مشتركين مفعلين.</p>'}
-    <h3 class="section-title">أضف درس جديد</h3>
-    <div class="card" style="max-width:520px">
-      <div class="field"><label>عنوان الدرس</label><input id="new-lesson-title" placeholder="مثال: الدرس 4: المعادلات"></div>
-      <div class="field"><label>رابط الفيديو</label><input id="new-lesson-video" placeholder="رابط mp4"></div>
-      <div class="field"><label>المدة</label><input id="new-lesson-dur" placeholder="مثال: 20 دقيقة"></div>
-      <button class="btn" onclick="addLesson('${tid}')">أضف الدرس</button>
-    </div>
-    <div class="notice">دروسك الحالية: ${t.lessons.length} درس. قريبا في اللوحة: تسجيل حضور السنتر بكارت QR، وإضافة مساعدين وسكرتارية، ورسائل واتساب تلقائية لأولياء الأمور.</div>
-  `;
-}
-
-function decideSub(sid, status) {
-  const subs = getSubs();
-  const s = subs.find(x => x.id === sid);
-  if (s) { s.status = status; saveSubs(subs); }
-  renderDashboard();
-}
-
-function addLesson(tid) {
-  const title = document.getElementById('new-lesson-title').value.trim();
-  const video = document.getElementById('new-lesson-video').value.trim() || 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
-  const dur = document.getElementById('new-lesson-dur').value.trim() || '—';
-  if (!title) { alert('اكتب عنوان الدرس'); return; }
-  const teachers = getTeachers();
-  const t = teachers.find(x => x.id === tid);
-  t.lessons.push({ id: 'l' + Date.now(), title, video, duration: dur, free: false });
-  saveTeachers(teachers);
-  renderDashboard();
-}
-
-function renderHow() {
-  applyBrand();
-  app.innerHTML = `
-    <h3 class="section-title" style="margin-top:30px">إزاي منصة ${esc(getBrand())} بتشتغل؟</h3>
-    <div class="steps">
-      <div class="step"><div class="n">1</div><b>المعلم يعمل صفحته</b><p class="muted">يرفع دروسه وامتحاناته وملازمه ويحدد سعره بنفسه.</p></div>
-      <div class="step"><div class="n">2</div><b>الطالب يشترك عن طريق معلمه</b><p class="muted">يدفع بفودافون كاش أو إنستاباي، والمعلم يفعل الاشتراك بعد مراجعة التحويل.</p></div>
-      <div class="step"><div class="n">3</div><b>المشترك يذاكر ويتمتحن ويتشجع</b><p class="muted">فيديوهات محمية، امتحانات بتصحيح فوري، نقاط XP وشارات، وخطة مذاكرة أسبوعية، وتقرير لولي الأمر كل 14 يوم.</p></div>
-      <div class="step"><div class="n">4</div><b>المعلم يحصل أرباحه</b><p class="muted">المنصة تأخذ عمولة ${COMMISSION}% فقط من الاشتراكات، ومفيش اشتراك شهري مقدم على المعلم.</p></div>
-    </div>
-    <div class="notice">الفرق عن المنصات التقليدية: المعلم مش بيدفع حاجة قبل ما يكسب، والطالب بيتابع معلمه هو مش محتوى مجهول.</div>
-  `;
-}
-
-
+function tform(t){const f=(i,l,v,d)=>'<div class="field"><label>'+l+'</label><input id="'+i+'" value="'+esc(v||'')+'"'+(d?' dir="ltr"':'')+'></div>';return f('f-n','الاسم',t.name)+f('f-s','المادة',t.subject)+f('f-st','المرحلة',t.stage)+f('f-p','سعر الاشتراك الشهري',t.monthly_price,1)+f('f-v','فودافون كاش',t.vodafone,1)+f('f-i','إنستاباي',t.instapay,1)+'<div class="field"><label>نبذة</label><input id="f-b" value="'+esc(t.bio||'')+'"></div>'}
+function tbody(){return{name:s('f-n'),subject:s('f-s'),stage:s('f-st'),monthly_price:Number(s('f-p'))||0,vodafone:s('f-v'),instapay:s('f-i'),bio:s('f-b')}}
+async function decide(id,st){await api('/rest/v1/enrollments?id=eq.'+id,{method:'PATCH',body:{status:st}});renderDashboard()}
+async function reqTeacher(){await api('/rest/v1/profiles?id=eq.'+getSession().user.id,{method:'PATCH',body:{teacher_requested:true}});await loadMe();renderDashboard()}
+window.addEventListener('hashchange',route);
+loadMe().then(route);
