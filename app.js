@@ -117,7 +117,7 @@ function renderLogin(){
 /* ---------- public teacher page ---------- */
 async function renderTeacherPage(id){
   boot();
-  const t=(await api('/rest/v1/teachers?id=eq.'+encodeURIComponent(id)+'&select=*'))[0];
+  const t=(await api('/rest/v1/teachers?id=eq.'+encodeURIComponent(id)+'&select=id,name,subject,stage,bio,monthly_price,published'))[0];
   if(!t){app.innerHTML=note('الصفحة مش موجودة أو اتشالت');return}
   const ls=await api('/rest/v1/lessons?teacher_id=eq.'+t.id+'&select=id,title,duration,free&order=position,created_at');
   const mine=ME&&ENR&&ENR.teacher_id===t.id;
@@ -210,6 +210,7 @@ async function renderDashboard(){
     api('/rest/v1/enrollments?teacher_id=eq.'+MYT.id+'&select=*&order=created_at.desc'),
     api('/rest/v1/join_requests?teacher_id=eq.'+MYT.id+'&status=eq.new&select=*&order=created_at.desc')
   ]);
+  window.__JR=jr;
   const act=en.filter(e=>e.status==='active'), pend=en.filter(e=>e.status==='pending'), other=en.filter(e=>e.status==='stopped'||e.status==='removed');
   const stBadge=s=>s==='active'?'<span class="tag">مفعل</span>':s==='pending'?'<span class="tag">مستني تفعيل</span>':s==='stopped'?'<span class="tag">موقوف</span>':'<span class="tag">اتشال</span>';
 
@@ -222,7 +223,7 @@ async function renderDashboard(){
 
   +'<h3 class="section-title">طلبات الانضمام ('+jr.length+')</h3>'
   +(jr.length?jr.map(r=>'<div class="card" style="max-width:620px"><b>'+esc(r.name)+'</b><div class="muted" dir="ltr">'+esc(r.phone)+'</div>'+(r.note?'<div class="muted">'+esc(r.note)+'</div>':'')
-    +'<div class="tools-bar" style="margin-top:10px"><button class="btn green sm" onclick="jrAdd(\''+r.id+'\',\''+esc(r.name).replace(/'/g,'')+'\',\''+esc(r.phone)+'\')">أضفه كطالب</button>'
+    +'<div class="tools-bar" style="margin-top:10px"><button class="btn green sm" onclick="jrAdd(\''+r.id+'\')">أضفه كطالب</button>'
     +'<button class="btn gray sm" onclick="jrIgnore(\''+r.id+'\')">تجاهل</button></div></div>').join(''):'<p class="muted">مفيش طلبات جديدة.</p>')
 
   +'<h3 class="section-title">أضف طالب</h3>'
@@ -233,7 +234,7 @@ async function renderDashboard(){
     +'<div class="tools-bar" style="margin-top:10px">'
     +(e.status!=='active'?'<button class="btn green sm" onclick="enStatus(\''+e.id+'\',\'active\')">تفعيل</button>':'')
     +(e.status==='active'?'<button class="btn gray sm" onclick="enStatus(\''+e.id+'\',\'stopped\')">إيقاف</button>':'')
-    +'<button class="btn gray sm" onclick="enReset(\''+e.student_id+'\',\''+esc(e.student_name).replace(/'/g,'')+'\')">كلمة سر جديدة</button>'
+    +'<button class="btn gray sm" onclick="enReset(\''+e.student_id+'\')">كلمة سر جديدة</button>'
     +(e.status!=='removed'?'<button class="btn red sm" onclick="enStatus(\''+e.id+'\',\'removed\')">حذف</button>':'')
     +'</div></div>').join(''):'<p class="muted">لسه مفيش طلاب.</p>')
 
@@ -288,14 +289,16 @@ async function renderDashboard(){
 async function enStatus(id,st){ await api('/rest/v1/enrollments?id=eq.'+id,{method:'PATCH',body:{status:st,activated_at:st==='active'?new Date().toISOString():null}}); renderDashboard() }
 async function lessonDel(id){ if(!confirm('تحذف الدرس؟')) return; await api('/rest/v1/lessons?id=eq.'+id,{method:'DELETE'}); renderDashboard() }
 async function pub(v){ await api('/rest/v1/teachers?id=eq.'+MYT.id,{method:'PATCH',body:{published:v}}); await loadMe(); renderDashboard() }
-async function enReset(uid,name){
-  if(!confirm('تعمل كلمة سر جديدة لـ '+name+'؟')) return;
-  try{ const r=await callFn({action:'reset_password',user_id:uid}); showCreds({login:'',password:r.password},name,true) }
+async function enReset(uid){
+  if(!confirm('تعمل كلمة سر جديدة للطالب؟')) return;
+  try{ const r=await callFn({action:'reset_password',user_id:uid}); showCreds({login:'',password:r.password},'الحساب',true) }
   catch(e){ alert(e.message) }
 }
-async function jrAdd(reqId,name,phone){
+async function jrAdd(reqId){
+  const r0=(window.__JR||[]).find(x=>x.id===reqId);
+  if(!r0) return;
   try{
-    const r=await callFn({action:'create_student',name:name,phone:phone});
+    const r=await callFn({action:'create_student',name:r0.name,phone:r0.phone});
     await api('/rest/v1/join_requests?id=eq.'+reqId,{method:'PATCH',body:{status:'handled'}}).catch(()=>{});
     showCreds(r,'الطالب');
     renderDashboard();
@@ -333,7 +336,7 @@ async function renderOwner(){
   +(ts.length?ts.map(t=>'<div class="card" style="max-width:620px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><b>'+esc(t.name)+'</b> '+(t.published?'<span class="tag">منشور</span>':'<span class="tag">مش منشور</span>')
     +'<div class="muted">'+esc(t.subject||'')+' · '+count(t.id,'active')+' طالب مفعل · '+count(t.id,'pending')+' مستني</div></div></div>'
     +'<div class="tools-bar" style="margin-top:10px"><a class="btn sm" href="#/t/'+t.id+'">صفحته</a>'
-    +'<button class="btn gray sm" onclick="ownReset(\''+t.profile_id+'\',\''+esc(t.name).replace(/'/g,'')+'\')">كلمة سر جديدة</button>'
+    +'<button class="btn gray sm" onclick="ownReset(\''+t.profile_id+'\')">كلمة سر جديدة</button>'
     +'</div></div>').join(''):'<p class="muted">لسه مفيش مدرسين.</p>');
 
   document.getElementById('o-b').onclick=async()=>{
@@ -344,9 +347,9 @@ async function renderOwner(){
     }catch(e){ m.innerHTML=note(e.message) }
   };
 }
-async function ownReset(uid,name){
-  if(!confirm('تعمل كلمة سر جديدة لـ '+name+'؟')) return;
-  try{ const r=await callFn({action:'reset_password',user_id:uid}); showCreds({login:'',password:r.password},name,true) }
+async function ownReset(uid){
+  if(!confirm('تعمل كلمة سر جديدة للمعلم؟')) return;
+  try{ const r=await callFn({action:'reset_password',user_id:uid}); showCreds({login:'',password:r.password},'الحساب',true) }
   catch(e){ alert(e.message) }
 }
 
