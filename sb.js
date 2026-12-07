@@ -17,21 +17,20 @@ async function api(path,opts={}){
   Object.assign(h,opts.headers||{});
   const r=await fetch(SB_URL+path,{method:opts.method||'GET',headers:h,body:opts.body?JSON.stringify(opts.body):undefined});
   const t=await r.text(); let j=null; try{j=t?JSON.parse(t):null}catch(e){}
-  if(!r.ok) throw new Error((j&&(j.message||j.msg||j.error_description))||('HTTP '+r.status));
-  return j;
-}
-async function signUp(email,password,name){
-  const r=await fetch(SB_URL+'/auth/v1/signup',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password,data:{display_name:name}})});
-  const j=await r.json(); if(!r.ok) throw new Error(j.msg||j.message||j.error_description||'فشل التسجيل');
-  if(!j.access_token) throw new Error('الحساب اتعمل بس لازم تأكيد إيميل. كلم الإدارة.');
-  setSession(j);
-  await api('/rest/v1/profiles',{method:'POST',body:{id:j.user.id,display_name:name,role:'student'},headers:{Prefer:'resolution=ignore-duplicates'}});
+  if(!r.ok) throw new Error((j&&(j.message||j.msg||j.error_description||j.hint))||('HTTP '+r.status));
   return j;
 }
 async function signIn(email,password){
   const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
-  const j=await r.json(); if(!r.ok) throw new Error('الإيميل أو الباسورد غلط');
+  const j=await r.json(); if(!r.ok) throw new Error('bad');
   setSession(j); return j;
 }
 function signOut(){setSession(null)}
+async function setPassword(pw){
+  const s=await refreshIfNeeded(); if(!s) throw new Error('no session');
+  const r=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SB_KEY,Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok) throw new Error((j&&(j.msg||j.message||j.error_description))||'failed');
+  return j;
+}
 async function myProfile(){const s=getSession(); if(!s) return null; const r=await api('/rest/v1/profiles?id=eq.'+s.user.id+'&select=*'); return r[0]||null}

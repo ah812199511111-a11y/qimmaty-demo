@@ -255,3 +255,8 @@ input[type=checkbox],input[type=radio]{-webkit-appearance:auto;appearance:auto;w
 @media(max-width:600px){.entry-row{gap:8px}.entry-tile{padding:14px 4px;min-height:128px}.entry-tile b{font-size:14.5px}.entry-tile small{font-size:11px}.entry-tile svg{width:38px;height:38px}}
 
 main a:not(.btn){color:#B6F23A}table{font-size:12px}th,td{padding:8px 4px!important}.btn.sm{padding:6px 8px}
+
+/* private platform additions */
+.tag{display:inline-block;background:#1d2740;color:#9fb0d8;border:1px solid #2a3555;border-radius:999px;padding:2px 10px;font-size:12px}
+.tools-bar{display:flex;flex-wrap:wrap;gap:8px}
+.boot{padding:40px 0;color:#8fa0c8}
