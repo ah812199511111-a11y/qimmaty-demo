@@ -71,6 +71,7 @@ function embed(url){
 }
 
 async function route(){
+  document.querySelectorAll('.modal-bg').forEach(e=>e.remove());
   const h=location.hash.replace(/^#\/?/,'').split('/');
   renderNav();
   try{
@@ -195,7 +196,7 @@ async function renderStudent(){
   +(ls.length?ls.map(l=>{
       const can=l.free||st==='active';
       return '<div class="card" style="max-width:520px"><div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>'+esc(l.title)+'</b><div class="muted">'+esc(l.duration||'')+(l.free?' · مجاني':'')+'</div></div>'
-      +(can?'<a class="btn sm" href="#/lesson/'+ENR.teacher_id+'/'+l.id+'">شاهد</a>':'<span class="muted">مقفول</span>')+'</div></div>';
+      +(can?'<a class="btn sm" href="#/lesson/'+ENR.teacher_id+'/'+l.id+'">شاهد</a>':'<a class="btn gray sm" href="#/lesson/'+ENR.teacher_id+'/'+l.id+'">مقفول</a>')+'</div></div>';
     }).join(''):'<p class="muted">لسه مفيش دروس.</p>');
 }
 
